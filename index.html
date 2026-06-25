@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>MILKAY判定チェッカー</title>
+<style>
+  :root{
+    --bg:#14161B; --surface:#1E212A; --surface2:#262A35;
+    --gold:#C9A24B; --ok:#3ECF8E; --ng:#F05D5E;
+    --neutral:#4A4F5C; --text:#F0F0F2; --text2:#9094A3; --border:#2E323D;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text); min-height:100vh;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent;
+    display:flex; flex-direction:column;
+  }
+  .screen{padding:20px 18px 40px; flex:1; display:flex; flex-direction:column;}
+  .hidden{display:none !important;}
+
+  /* モード選択 */
+  .modebtn{
+    background:var(--surface); border:1.5px solid var(--border); border-radius:14px;
+    padding:22px 18px; margin-bottom:14px; text-align:left; cursor:pointer;
+  }
+  .modebtn .ttl{font-size:17px; font-weight:800; color:var(--gold); margin-bottom:4px;}
+  .modebtn .sub{font-size:12.5px; color:var(--text2);}
+  h1.title{font-size:18px; color:var(--gold); margin:6px 0 22px; font-weight:800; text-align:center;}
+
+  /* 質問画面 */
+  .topbar{display:flex; align-items:center; justify-content:space-between; margin-bottom:18px;}
+  .back{color:var(--text2); font-size:13px; padding:6px 10px; cursor:pointer;}
+  .progress{font-size:12px; color:var(--text2); font-weight:600;}
+  .progressbar{height:4px; background:var(--surface2); border-radius:3px; margin-bottom:30px; overflow:hidden;}
+  .progressbar div{height:100%; background:var(--gold); transition:width .25s;}
+  .qwrap{flex:1; display:flex; flex-direction:column; justify-content:center;}
+  .qlabel{font-size:19px; font-weight:700; line-height:1.5; margin-bottom:28px; text-align:center; white-space:pre-line;}
+  .qhint{font-size:12px; color:var(--text2); font-weight:500;}
+  .opts{display:flex; flex-direction:column; gap:10px;}
+  .opt{
+    background:var(--surface); border:1.5px solid var(--border); color:var(--text);
+    border-radius:12px; padding:17px; font-size:15px; font-weight:600; text-align:center;
+  }
+  .opt:active{background:var(--gold); border-color:var(--gold); color:#14161B;}
+
+  /* 結果画面 */
+  .resultcard{
+    background:var(--surface); border:1.5px solid var(--border); border-radius:13px;
+    padding:15px 16px; margin-bottom:10px;
+  }
+  .resultcard.ok{border-color:var(--ok); background:rgba(62,207,142,0.10);}
+  .resultcard.ng{border-color:var(--ng); background:rgba(240,93,94,0.08);}
+  .rname{font-size:15px; font-weight:800;}
+  .resultcard.ok .rname{color:var(--ok);}
+  .resultcard.ng .rname{color:var(--ng);}
+  .rdetail{font-size:12px; color:var(--text2); margin-top:5px; line-height:1.6;}
+  .actions{display:flex; gap:10px; margin-top:20px;}
+  .actbtn{
+    flex:1; background:var(--surface2); border:1px solid var(--border); color:var(--text);
+    border-radius:10px; padding:13px; font-size:13px; font-weight:700; text-align:center;
+  }
+  footer{padding:14px 18px 26px; font-size:10.5px; color:var(--text2); line-height:1.7; text-align:center;}
+</style>
+</head>
+<body>
+
+<!-- モード選択画面 -->
+<div class="screen" id="screen-mode">
+  <h1 class="title">MILKAY 判定チェッカー</h1>
+  <div class="modebtn" onclick="startMode('m15')">
+    <div class="ttl">① 15分足判定</div>
+    <div class="sub">入門・初級・中級・上級を同時に判定</div>
+  </div>
+  <div class="modebtn" onclick="startMode('m5')">
+    <div class="ttl">② 5分足判定</div>
+    <div class="sub">15分足OK後の絞り込み判定</div>
+  </div>
+  <div class="modebtn" onclick="startMode('mDisc')">
+    <div class="ttl">③ 裁量フィルター（任意）</div>
+    <div class="sub">勝率重視の追加フィルター・参考情報</div>
+  </div>
+</div>
+
+<!-- 質問画面 -->
+<div class="screen hidden" id="screen-quiz">
+  <div class="topbar">
+    <div class="back" onclick="prevQ()">← 戻る</div>
+    <div class="progress" id="progress"></div>
+  </div>
+  <div class="progressbar"><div id="progressfill" style="width:0%"></div></div>
+  <div class="qwrap">
+    <div class="qlabel" id="qlabel"></div>
+    <div class="opts" id="qopts"></div>
+  </div>
+</div>
+
+<!-- 結果画面 -->
+<div class="screen hidden" id="screen-result">
+  <h1 class="title" id="resulttitle"></h1>
+  <div id="resultlist"></div>
+  <div class="actions">
+    <div class="actbtn" onclick="restartSame()">もう一度</div>
+    <div class="actbtn" onclick="goModeSelect()">モード選択へ</div>
+  </div>
+</div>
+
+<footer>最終的なエントリー判断は、必ずチャートを見て人間が行ってください。</footer>
+
+<script>
+const Q15 = [
+  {id:'po3', label:'PO（紫＞青＞赤の整列・トレンド方向）はある？', opts:[['yes','あり'],['no','なし']]},
+  {id:'po4', label:'4本線PO（紫＞青＞赤＞オレンジ）はある？', opts:[['yes','あり'],['no','なし']]},
+  {id:'orangeSlope', label:'オレンジ線の傾きは？', opts:[['trend','トレンド方向'],['flat','フラット(1-2本)'],['flat3','3連続フラット/逆行']]},
+  {id:'purpleCloud', label:'紫線は雲に食い込んでいる？', opts:[['yes','あり'],['no','なし']]},
+  {id:'orangeBounce', label:'オレンジ線で反発している？', opts:[['none','なし'],['aligned','あり(陰陽一致)'],['against','あり(陰陽不一致)']]},
+  {id:'redBounce', label:'赤線で反発している？', opts:[['none','なし'],['aligned','あり(陰陽一致)'],['against','あり(陰陽不一致)']]},
+  {id:'sandwich', label:'反発時のサンドイッチ判定は？\n(紫線とオレンジ線の間に価格があるか)', opts:[['none','反発なし/該当なし'],['good','美味しい(引き付け強)'],['bad','まずい(赤橙逆転・警戒)'],['ng','かなりまずい(引き付け弱・NG)']]},
+  {id:'unevenness', label:'うねり（明確な値動き）はある？レンジではない？', opts:[['yes','うねりあり'],['no','レンジ(うねりなし)']]},
+  {id:'oppCloud', label:'反対雲反転は？\n(目安:雲の収縮→拡大+トレンド10ドル程度+価格停止と同時)', opts:[['none','なし'],['first','初回'],['repeatClean','2回目以降(剥がれなし)'],['repeatDirty','2回目以降(青線剥がれ拡大)']]},
+  {id:'trendCloud', label:'トレンド側雲反転はある？', opts:[['yes','あり'],['no','なし']]},
+  {id:'breakout', label:'雲突き抜け（1ドル以上）はある？', opts:[['yes','あり'],['no','なし']]},
+  {id:'hit', label:'「叩かれ」は発生している？(目安:おおよそ3本以内に戻る)', opts:[['none','なし'],['recovered','あり(戻った)'],['ng','あり(NG確定)']]},
+  {id:'cloudJump', label:'雲飛び出し（足/1本前/2本前）はある？', opts:[['yes','あり'],['no','なし']]},
+  {id:'jumpWidth', label:'飛び出し幅は十分大きい？(推定変動幅 or 10ドル基準)', opts:[['enough','十分'],['notEnough','不十分']]},
+];
+
+const Q5 = [
+  {id:'po3', label:'PO（紫＞青＞赤）はある？', opts:[['yes','あり'],['no','なし']]},
+  {id:'orangeBounce', label:'オレンジ線で反発している？', opts:[['none','なし'],['aligned','あり(陰陽一致)'],['against','あり(陰陽不一致)']]},
+  {id:'sandwich', label:'反発時のサンドイッチ判定は？\n(紫線とオレンジ線の間に価格があるか)', opts:[['none','反発なし/該当なし'],['good','美味しい(引き付け強)'],['bad','まずい(赤橙逆転・警戒)'],['ng','かなりまずい(引き付け弱・NG)']]},
+  {id:'hit', label:'「叩かれ」の5分足判定は？', opts:[['none','叩かれなし'],['recovered','OK(問題なし)'],['ng','NG']]},
+  {id:'oppCloud', label:'反対雲反転＋青線剥がれ拡大はある？', opts:[['repeatDirty','あり(NG)'],['none','なし']]},
+  {id:'trendCloud', label:'トレンド側雲反転はある？', opts:[['yes','あり(NG)'],['no','なし']]},
+  {id:'orangeFlat3', label:'オレンジ線3連続フラットはある？', opts:[['yes','あり(NG)'],['no','なし']]},
+];
+
+const Q_DISC = [
+  {id:'volWidth', label:'【DERUYO】推定変動幅は？\n(チャート右上の表示を確認)', opts:[['low','0〜8ドル'],['mid','8〜16ドル'],['high','16ドル超(DERUYO非推奨)']]},
+  {id:'blackLine', label:'【黒線(±1.5σ)】価格は黒線の内側にある？', opts:[['inside','内側'],['outside','外側']]},
+  {id:'h1Filter', label:'【1時間足】1時間足の赤線/オレンジ線に対して逆張りになっていない？', opts:[['ok','逆張りでない(順張りor関係なし)'],['against','逆張りになっている']]},
+  {id:'distance', label:'【距離】1分足のオレンジ線との距離は？', opts:[['under4','4ドル未満'],['under8','4〜8ドル'],['under16','8〜16ドル'],['over16','16ドル以上']]},
+  {id:'longWick', label:'【長いヒゲ】直前に長いヒゲでの雲突き抜け(15-20ドル以上の逆走)があった？', opts:[['none','なし'],['yes','あり']]},
+];
+
+let mode = null, qList = [], qIndex = 0, state = {};
+
+
+
+function startMode(m){
+  mode = m;
+  qList = (m==='m15') ? Q15 : (m==='m5') ? Q5 : Q_DISC;
+  qIndex = 0; state = {};
+  show('screen-quiz');
+  renderQ();
+}
+function goModeSelect(){ show('screen-mode'); }
+function restartSame(){ startMode(mode); }
+
+function show(id){
+  ['screen-mode','screen-quiz','screen-result'].forEach(s=>{
+    document.getElementById(s).classList.toggle('hidden', s!==id);
+  });
+}
+
+function renderQ(){
+  const q = qList[qIndex];
+  document.getElementById('progress').textContent = `${qIndex+1} / ${qList.length}`;
+  document.getElementById('progressfill').style.width = `${(qIndex)/qList.length*100}%`;
+  document.getElementById('qlabel').textContent = q.label;
+  const optsEl = document.getElementById('qopts');
+  optsEl.innerHTML = q.opts.map(([val,label])=>
+    `<div class="opt" onclick="answer('${q.id}','${val}')">${label}</div>`
+  ).join('');
+}
+
+function answer(id, val){
+  state[id] = val;
+  if (qIndex < qList.length-1){
+    qIndex++;
+    renderQ();
+  } else {
+    showResult();
+  }
+}
+
+function prevQ(){
+  if (qIndex>0){ qIndex--; renderQ(); }
+  else { goModeSelect(); }
+}
+
+function showResult(){
+  const g = id => state[id];
+  let results = {};
+
+  if (mode==='m15'){
+    // 入門
+    { let ng=[];
+      if (g('po3')!=='yes') ng.push('PO無し');
+      if (g('orangeSlope')==='flat3') ng.push('オレンジ線3連続フラット/逆行');
+      if (g('purpleCloud')!=='yes') ng.push('紫線雲食い込みなし');
+      if (g('oppCloud') && g('oppCloud')!=='none') ng.push('反対雲反転あり');
+      if (g('trendCloud')==='yes') ng.push('トレンド側雲反転あり');
+      if (g('breakout')==='yes') ng.push('雲突き抜けあり');
+      if (g('hit')==='ng' && g('orangeBounce')!=='aligned') ng.push('叩かれNG');
+      if (g('sandwich')==='ng') ng.push('サンドイッチNG(引き付け弱)');
+      let note=(g('sandwich')==='bad')?'(まずいサンドイッチ・警戒)':'';
+      results['入門']={ok:ng.length===0,ng,note};
+    }
+    // 初級
+    { let ng=[];
+      if (!(g('orangeSlope')==='trend'||g('orangeSlope')==='flat')) ng.push('オレンジ線方向NG');
+      if (!(g('orangeBounce')==='aligned'||g('redBounce')==='aligned')) ng.push('オレンジ/赤線反発なし');
+      if (g('orangeBounce')==='against'||g('redBounce')==='against') ng.push('反発の陰陽不一致');
+      if (g('unevenness')!=='yes') ng.push('レンジ(うねりなし)');
+      if (g('sandwich')==='ng') ng.push('サンドイッチNG(引き付け弱)');
+      let notes=[];
+      if (g('trendCloud')==='yes') notes.push('トレンド側雲反転あり・初心者は見送り推奨');
+      if (g('sandwich')==='bad') notes.push('まずいサンドイッチ・警戒');
+      notes.push('5分足判定は対象外（初級は単体で完結）');
+      results['初級']={ok:ng.length===0,ng,note: notes.length?'('+notes.join('/')+')':''};
+    }
+    // 中級
+    { let ng=[];
+      const poOK=g('po4')==='yes'||(g('po3')==='yes'&&g('redBounce')==='aligned');
+      if (!poOK) ng.push('4本PO・3本PO+赤線反発のいずれもなし');
+      if (g('oppCloud')==='first') ng.push('反対雲反転が初回');
+      if (g('oppCloud')==='repeatDirty') ng.push('反対雲反転2回目以降+青線剥がれ拡大');
+      if (g('trendCloud')==='yes') ng.push('トレンド側雲反転あり');
+      if (g('breakout')==='yes') ng.push('雲突き抜けあり');
+      if (g('hit')==='ng') ng.push('叩かれNG');
+      results['中級']={ok:ng.length===0,ng};
+    }
+    // 上級
+    { let ng=[];
+      if (g('cloudJump')!=='yes') ng.push('雲飛び出しなし');
+      if (g('unevenness')!=='yes') ng.push('レンジ(うねりなし)');
+      let note=(ng.length===0&&g('jumpWidth')==='notEnough')?'(弱め:飛び出し幅不足)':'';
+      results['上級']={ok:ng.length===0,ng,note};
+    }
+  } else if (mode==='m5') {
+    // 5分足
+    { let ng=[];
+      const okPath = g('po3')==='yes' || g('orangeBounce')==='aligned' || g('hit')==='recovered';
+      if (!okPath) ng.push('PO/オレンジ反発/叩かれOKのいずれもなし');
+      // 優先順位ルール：オレンジ線反発があれば雲反転系NGより優先されOK
+      if (g('orangeBounce')!=='aligned') {
+        if (g('oppCloud')==='repeatDirty') ng.push('反対雲反転+青線剥がれ拡大NG');
+        if (g('trendCloud')==='yes') ng.push('トレンド側雲反転NG');
+      }
+      if (g('orangeFlat3')==='yes') ng.push('オレンジ線3連続フラットNG');
+      if (g('hit')==='ng') ng.push('叩かれNG');
+      if (g('sandwich')==='ng') ng.push('サンドイッチNG(引き付け弱)');
+      let note=(g('sandwich')==='bad')?'(まずいサンドイッチ・警戒)':'';
+      results['5分足']={ok:ng.length===0,ng,note};
+    }
+  } else if (mode==='mDisc') {
+    // 裁量フィルター：OK/NGの絶対判定ではなく、警戒ポイント数を表示（参考情報）
+    let warnings = [];
+
+    // DERUYO変動幅に応じて距離のしきい値を動的決定
+    const distMap = {under4:4, under8:8, under16:16, over16:20};
+    const distVal = distMap[g('distance')] ?? 0;
+
+    if (g('volWidth')==='high') {
+      warnings.push('DERUYO非推奨(推定変動幅16ドル超) — 上級者以外はトレード見送り推奨');
+    } else {
+      const threshold = (g('volWidth')==='mid') ? 8 : 4;
+      if (distVal > threshold) {
+        warnings.push(`オレンジ線との距離が、現在の変動幅基準(${threshold}ドル)を超えている`);
+      }
+    }
+
+    if (g('blackLine')==='outside') warnings.push('黒線(1.5σ)の外側 → 捨てる対象');
+    if (g('h1Filter')==='against') warnings.push('1時間足の赤線/オレンジ線への逆張り');
+    if (g('longWick')==='yes') warnings.push('直前に長いヒゲでの雲突き抜け(大きな逆走)');
+    results['裁量フィルター']={ok: warnings.length===0, ng: warnings, isAdvisory:true};
+  }
+
+  const titleMap = {m15:'15分足 判定結果', m5:'5分足 判定結果', mDisc:'裁量フィルター 結果（参考情報）'};
+  document.getElementById('resulttitle').textContent = titleMap[mode];
+  const listEl = document.getElementById('resultlist');
+  if (mode==='mDisc'){
+    const r = results['裁量フィルター'];
+    const cls = r.ok ? 'ok' : 'ng';
+    const headline = r.ok ? '警戒ポイントなし' : `警戒ポイント ${r.ng.length}件`;
+    listEl.innerHTML = `<div class="resultcard ${cls}"><div class="rname">${headline}</div>` +
+      (r.ng.length ? `<div class="rdetail">${r.ng.join('<br>')}</div>` : '') +
+      `<div class="rdetail" style="margin-top:8px;">※これは任意のオプションです。使うかどうか・どこまで厳しくするかはご自身の判断で決めてください。</div></div>`;
+    show('screen-result');
+    return;
+  }
+  listEl.innerHTML = Object.entries(results).map(([name,r])=>{
+    const cls = r.ok?'ok':'ng';
+    const stat = r.ok?'OK':'NG';
+    const detail = r.ok ? (r.note||'') : r.ng.join(' / ');
+    return `<div class="resultcard ${cls}"><div class="rname">${name}: ${stat}</div>${detail?`<div class="rdetail">${detail}</div>`:''}</div>`;
+  }).join('');
+
+  show('screen-result');
+}
+</script>
+</body>
+</html>
